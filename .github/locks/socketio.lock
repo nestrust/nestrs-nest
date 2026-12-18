@@ -989,7 +989,7 @@ dependencies = [
 
 [[package]]
 name = "nestrs-platform-socket-io"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "bytes",
  "futures-util",
@@ -1023,7 +1023,7 @@ dependencies = [
 
 [[package]]
 name = "nestrs-websockets"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "bytes",
  "http-body-util",

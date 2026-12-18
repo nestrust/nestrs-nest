@@ -1,6 +1,6 @@
 [package]
 name = "nestrs-websockets"
-version = "0.1.5"
+version = "0.1.6"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT"
@@ -18,7 +18,7 @@ hyper = { version="1",features=["server","http1"] }
 hyper-util={version="0.1",features=["tokio"]}
 http-body-util="0.1"
 bytes="1"
-nest-macros = { package = "nestrs-nest-macros", path = "../../../nestrs-nest-macros", version = "0.2.2" }
+nest-macros = { package = "nestrs-nest-macros", path = "../../../nestrs-nest-macros", version = "0.2.3" }
 nest-common = { package = "nestrs-common", path = "../common", version = "0.1.4" }
 nest-core = { package = "nestrs-nest", path = "../core", version = "0.2.5" }
 serde = { version = "1.0.228", features = ["derive"] }
