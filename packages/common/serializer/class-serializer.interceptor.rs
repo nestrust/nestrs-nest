@@ -37,7 +37,15 @@ impl ClassSerializerInterceptor {
         }
     }
     pub fn withType<T: DeserializeOwned + Serialize>(self, name: impl Into<String>) -> Self {
-        self.withTransformer::<T>(name, crate::interfaces::SerdeTransformer)
+        self.withProjection(name, |value, options| {
+            let target = std::any::type_name::<T>();
+            if hasExposedFields(target) {
+                return serializeDto(value, target, options);
+            }
+            use crate::interfaces::{SerdeTransformer, TransformerPackage};
+            let instance: T = SerdeTransformer.plainToInstance(value, options)?;
+            SerdeTransformer.classToPlain(&instance, options)
+        })
     }
     pub fn withTransformer<T>(
         self,
@@ -112,16 +120,54 @@ impl ClassSerializerInterceptor {
         }
         let mut json = to_json(value)?;
         if let Some(name) = options.r#type.as_deref() {
-            let project = self
-                .types
-                .get(name)
-                .ok_or_else(|| format!("unknown serializer type {name}"))?;
-            json = project(json, options)?;
+            json = match self.types.get(name) {
+                Some(project) => project(json, options)?,
+                None if hasExposedFields(name) => serializeDto(json, name, options)?,
+                None => return Err(format!("unknown serializer type {name}")),
+            };
         }
         crate::interfaces::external::transformer_package::applyExclusions(&mut json, options);
         from_json(json)
     }
 }
+fn hasExposedFields(name: &str) -> bool {
+    class_transformer::withDefaultMetadataStorage(|storage| {
+        !storage.getExposedMetadatas(name).is_empty()
+    })
+}
+
+// Native responses are plain JSON. As in Nest's transformToPlain, materialize
+// the DTO before applying the outbound decorators, including nested types.
+fn serializeDto(
+    value: Value,
+    name: &str,
+    options: &ClassSerializerContextOptions,
+) -> Result<Value, String> {
+    use class_transformer::{
+        ClassTransformOptions, Strategy, TransformationType,
+        transform_operation_executor::TransformOperationExecutor,
+    };
+    let settings = ClassTransformOptions {
+        excludeExtraneousValues: options.excludeExtraneousValues,
+        groups: Some(options.groups.clone()),
+        version: options.version,
+        excludePrefixes: Some(options.excludePrefixes.clone()),
+        exposeUnsetFields: false,
+        strategy: match options.strategy.as_deref() {
+            Some("excludeAll") => Some(Strategy::excludeAll),
+            Some("exposeAll") => Some(Strategy::exposeAll),
+            Some(other) => return Err(format!("unknown serializer strategy {other}")),
+            None => None,
+        },
+        ..Default::default()
+    };
+    let read =
+        TransformOperationExecutor::new(TransformationType::PLAIN_TO_CLASS, settings.clone());
+    let write = TransformOperationExecutor::new(TransformationType::CLASS_TO_PLAIN, settings);
+    let instance = read.transform(None, value, Some(name), None, false, 0);
+    Ok(write.transform(None, instance, Some(name), None, false, 0))
+}
+
 impl InterceptorClass for ClassSerializerInterceptor {
     fn intercept(
         self: Arc<Self>,

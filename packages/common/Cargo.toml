@@ -1,6 +1,6 @@
 [package]
 name = "nestrs-common"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT"
@@ -13,6 +13,7 @@ name = "nest_common"
 path = "index.rs"
 
 [dependencies]
+nestrs-class-transformer = "0.1.5"
 nest-macros = { package = "nestrs-nest-macros", path = "../../../nestrs-nest-macros", version = "0.2.2" }
 hmac = "=0.12.1"
 sha2 = "=0.10.9"
