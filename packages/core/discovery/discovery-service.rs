@@ -128,7 +128,7 @@ impl DiscoveryService {
             let allowed = modules.map(|items| {
                 items.iter().map(Arc::as_ptr).collect::<std::collections::HashSet<_>>()
             });
-            return Ok(live
+            let candidates = live
                 .iter()
                 .filter(|m| allowed.as_ref().is_none_or(|ids| ids.contains(&Arc::as_ptr(*m))))
                 .flat_map(|m| {
@@ -138,15 +138,8 @@ impl DiscoveryService {
                         m.providers()
                     }
                 })
-                .map(|(_, wrapper)| wrapper)
-                .filter(|wrapper| {
-                    !wrapper.isAlias()
-                        && !wrapper.isDetached()
-                        && self
-                            .metadataForWrapper(&key.metadataKey, wrapper, None)
-                            .is_some()
-                })
-                .collect());
+                .map(|(_, wrapper)| wrapper);
+            return self.reflector.filterByMetadata(&key.metadataKey, candidates);
         }
         let selected = modules
             .map(|m| m.to_vec())
