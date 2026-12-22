@@ -540,6 +540,10 @@ async fn bound_reflector_reads_new_descriptor_and_rejects_foreign_wrapper() {
     let container = app.container();
     let module = container.getModuleByKey(&app.selectedModuleKey()).unwrap();
     let token = InjectionToken::of::<Original>();
+    let discovery = DiscoveryService::new(&container.getModules(), r.clone());
+    let old = discovery.tryGetProviders(opts("old"), None).unwrap();
+    assert_eq!(old.len(), 1);
+    assert!(Arc::ptr_eq(&old[0], &module.getProviderByKey(&token).unwrap()));
     let old_target = MetadataTarget::class::<Original>();
     let new_target = MetadataTarget::class::<Replacement>();
     assert_eq!(r.get("old", &old_target), Some(V::Bool(true)));
@@ -555,6 +559,10 @@ async fn bound_reflector_reads_new_descriptor_and_rejects_foreign_wrapper() {
         )
         .unwrap();
     let wrapper = module.getProviderByKey(&token).unwrap();
+    assert!(discovery.tryGetProviders(opts("old"), None).unwrap().is_empty());
+    let fresh = discovery.tryGetProviders(opts("new"), None).unwrap();
+    assert_eq!(fresh.len(), 1);
+    assert!(Arc::ptr_eq(&fresh[0], &wrapper));
     assert_eq!(r.get("old", &old_target), None);
     assert_eq!(r.get("new", &new_target), Some(V::Bool(true)));
     assert_eq!(r.getForWrapper("new", &wrapper, None), Some(V::Bool(true)));
@@ -582,7 +590,7 @@ async fn bound_reflector_reads_new_descriptor_and_rejects_foreign_wrapper() {
     assert_eq!(r.getForWrapper("new", &foreign_wrapper, None), None);
     let foreign_modules = foreign.getModules();
     let foreign_discovery = DiscoveryService::new(&foreign_modules, r.clone());
-    assert!(foreign_discovery.getProviders(opts("new"), None).is_empty());
+    assert!(foreign_discovery.tryGetProviders(opts("new"), None).unwrap().is_empty());
     app.close(None).await.unwrap();
 }
 

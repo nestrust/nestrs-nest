@@ -1,4 +1,4 @@
-use crate::injector::instance_wrapper::InjectionToken;
+use crate::injector::instance_wrapper::{InjectionToken, InstanceWrapper};
 use crate::inspector::uuid_factory::UuidFactory;
 pub use nest_common::contracts::metadata::{MetadataTarget, MetadataValue};
 use std::{
@@ -458,6 +458,55 @@ impl Reflector {
         if !self.ownsWrapper(wrapper) {
             return None;
         }
+        self.metadataForOwnedWrapper(key, wrapper, method)
+    }
+
+    /// Check ownership once per discovery pass. The candidates may come from
+    /// another container, so matching tokens or class IDs are insufficient.
+    /// Keep the index local to the read guard to observe replacements on the
+    /// very next pass without retaining providers or caching metadata.
+    pub(crate) fn filterByMetadata(
+        &self,
+        key: &str,
+        candidates: impl Iterator<Item = Arc<InstanceWrapper>>,
+    ) -> Result<Vec<Arc<InstanceWrapper>>, String> {
+        let container = self.container.upgrade();
+        if self.containerBound && container.is_none() {
+            return Ok(Vec::new());
+        }
+        let _graph = container.as_ref().map(|c| c.tryGraphRead()).transpose()?;
+        let owned = container.as_ref().map(|container| {
+            container
+                .getModules()
+                .values()
+                .into_iter()
+                .flat_map(|module| {
+                    module
+                        .providers()
+                        .into_iter()
+                        .chain(module.controllers())
+                        .chain(module.injectables())
+                        .chain(module.middlewares())
+                })
+                .map(|(_, wrapper)| Arc::as_ptr(&wrapper))
+                .collect::<std::collections::HashSet<_>>()
+        });
+        Ok(candidates
+            .filter(|wrapper| {
+                !wrapper.isAlias()
+                    && !wrapper.isDetached()
+                    && owned.as_ref().is_none_or(|ids| ids.contains(&Arc::as_ptr(wrapper)))
+                    && self.metadataForOwnedWrapper(key, wrapper, None).is_some()
+            })
+            .collect())
+    }
+
+    fn metadataForOwnedWrapper(
+        &self,
+        key: &str,
+        wrapper: &InstanceWrapper,
+        method: Option<&str>,
+    ) -> Option<MetadataValue> {
         if let Some((identity, value)) = self.wrapperMetadata.read().unwrap().get(&(
             wrapper.runtime_inquirer_id(),
             key.to_owned(),
